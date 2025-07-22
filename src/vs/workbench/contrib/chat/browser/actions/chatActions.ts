@@ -565,7 +565,7 @@ export function registerChatActions() {
 						const cancellationToken = new CancellationTokenSource();
 
 						try {
-							const sessions = await chatSessionsService.provideChatSessionItems(cancellationToken.token);
+							const sessions = await chatSessionsService.provideChatSessions(cancellationToken.token);
 
 							for (const session of sessions) {
 								const sessionContent = session.session;
@@ -588,17 +588,17 @@ export function registerChatActions() {
 									label: sessionContent.label,
 									description: '',
 									chat: {
-										sessionId: sessionContent.id,
+										sessionId: sessionContent.uri.toString(),
 										title: sessionContent.label,
 										isActive: false,
 										lastMessageDate: 0,
 									},
 									buttons,
-									id: sessionContent.id
+									uri: sessionContent.uri
 								};
 
 								// Check if this agent already exists (update existing or add new)
-								const existingIndex = agentPicks.findIndex(pick => pick.chat.sessionId === sessionContent.id);
+								const existingIndex = agentPicks.findIndex(pick => pick.chat.sessionId === sessionContent.uri.path);
 								if (existingIndex >= 0) {
 									agentPicks[existingIndex] = agentPick;
 								} else {
@@ -746,7 +746,7 @@ export function registerChatActions() {
 					if (buttonItem.id) {
 						const contextItem = context.item as ICodingAgentPickerItem;
 						commandService.executeCommand(buttonItem.id, {
-							id: contextItem.id,
+							uri: contextItem.uri,
 							$mid: MarshalledId.ChatSessionContext
 						});
 					}
@@ -790,13 +790,13 @@ export function registerChatActions() {
 							true
 						);
 						return;
-					} else if ((item as ICodingAgentPickerItem).id !== undefined) {
+					} else if ((item as ICodingAgentPickerItem).uri !== undefined) {
 						// TODO: This is a temporary change that will be replaced by opening a new chat instance
 						if (item.buttons && item.buttons.length > 0) {
 							const pickedItem = (item.buttons[0] as ICodingAgentPickerItem);
 							if (pickedItem.id) {
 								commandService.executeCommand(pickedItem.id, {
-									id: (item as ICodingAgentPickerItem).id,
+									uri: (item as ICodingAgentPickerItem).uri,
 									$mid: MarshalledId.ChatSessionContext
 								});
 							}
@@ -845,7 +845,7 @@ export function registerChatActions() {
 			}
 
 			const showAgentSessionsMenuConfig = configurationService.getValue<string>(ChatConfiguration.AgentSessionsViewLocation);
-			if (showAgentSessionsMenuConfig === 'showChatsMenu' && chatSessionsService.hasChatSessionItemProviders) {
+			if (showAgentSessionsMenuConfig === 'showChatsMenu' && chatSessionsService.hasChatSessionsProviders) {
 				await this.showIntegratedPicker(
 					chatService,
 					quickInputService,

@@ -1505,9 +1505,9 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 				checkProposedApiEnabled(extension, 'chatParticipantPrivate');
 				return _asExtensionEvent(extHostChatAgents2.onDidDisposeChatSession)(listeners, thisArgs, disposables);
 			},
-			registerChatSessionItemProvider(chatSessionType: string, provider: vscode.ChatSessionItemProvider) {
+			registerChatSessionsProvider(provider: vscode.ChatSessionsProvider) {
 				checkProposedApiEnabled(extension, 'chatSessionsProvider');
-				return extHostChatSessions.registerChatSessionItemProvider(chatSessionType, provider);
+				return extHostChatSessions.registerChatSessionsProvider(provider);
 			},
 		};
 

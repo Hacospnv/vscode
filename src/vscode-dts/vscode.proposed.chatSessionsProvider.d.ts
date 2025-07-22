@@ -5,30 +5,30 @@
 
 declare module 'vscode' {
 	/**
-	 * Provides a list of information about chat sessions.
+	 * Provides a list of chat sessions
 	 */
-	export interface ChatSessionItemProvider {
+	export interface ChatSessionsProvider extends Disposable {
 		/**
-		 * Label of the extension that registers the provider.
+		 * Type to identify providers.
 		 */
-		readonly label: string;
+		readonly chatSessionType: string;
 
 		/**
-		 * Event that the provider can fire to signal that chat sessions have changed.
+		 * Fired when chat sessions change.
 		 */
-		readonly onDidChangeChatSessionItems: Event<void>;
+		readonly onDidChangeChatSessionContent: Event<void>;
 
 		/**
-		 * Provides a list of chat sessions.
-		 */
-		provideChatSessionItems(token: CancellationToken): ProviderResult<ChatSessionItem[]>;
+		 * Provide a list of chat sessions.
+		 * */
+		provideChatSessions(token: CancellationToken): Thenable<ChatSessionContent[]>;
 	}
 
-	export interface ChatSessionItem {
+	export interface ChatSessionContent {
 		/**
-		 * Unique identifier for the chat session.
-		 */
-		id: string;
+		 * Identifies the session
+		 *		 */
+		uri: Uri;
 
 		/**
 		 * Human readable name of the session shown in the UI
@@ -42,6 +42,6 @@ declare module 'vscode' {
 	}
 
 	export namespace chat {
-		export function registerChatSessionItemProvider(chatSessionType: string, provider: ChatSessionItemProvider): Disposable;
+		export function registerChatSessionsProvider(provider: ChatSessionsProvider): Disposable;
 	}
 }

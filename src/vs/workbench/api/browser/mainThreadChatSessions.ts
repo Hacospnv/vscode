@@ -7,7 +7,7 @@ import { CancellationToken } from '../../../base/common/cancellation.js';
 import { Disposable, DisposableMap } from '../../../base/common/lifecycle.js';
 import { URI, UriComponents } from '../../../base/common/uri.js';
 import { ILogService } from '../../../platform/log/common/log.js';
-import { IChatSessionItem, IChatSessionItemProvider, IChatSessionsService } from '../../contrib/chat/common/chatSessionsService.js';
+import { IChatSessionContent, IChatSessionsProvider, IChatSessionsService } from '../../contrib/chat/common/chatSessionsService.js';
 import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
 import { ExtHostContext, MainContext, MainThreadChatSessionsShape } from '../common/extHost.protocol.js';
 
@@ -23,24 +23,24 @@ export class MainThreadChatSessions extends Disposable implements MainThreadChat
 		super();
 	}
 
-	$registerChatSessionItemProvider(handle: number, chatSessionType: string): void {
+	$registerChatSessionsProvider(handle: number, chatSessionType: string): void {
 		// Register the provider handle - this tracks that a provider exists
-		const provider: IChatSessionItemProvider = {
+		const provider: IChatSessionsProvider = {
 			chatSessionType,
-			provideChatSessionItems: (token) => this._provideChatSessionItems(handle, token)
+			provideChatSessions: (token) => this._provideChatSessionsInformation(handle, token)
 		};
-		this._registrations.set(handle, this._chatSessionsService.registerChatSessionItemProvider(handle, provider));
+		this._registrations.set(handle, this._chatSessionsService.registerChatSessionsProvider(handle, provider));
 	}
 
-	private async _provideChatSessionItems(handle: number, token: CancellationToken): Promise<IChatSessionItem[]> {
+	private async _provideChatSessionsInformation(handle: number, token: CancellationToken): Promise<IChatSessionContent[]> {
 		const proxy = this._extHostContext.getProxy(ExtHostContext.ExtHostChatSessions);
 
 		try {
 			// Get all results as an array from the RPC call
-			const sessions = await proxy.$provideChatSessionItems(handle, token);
+			const sessions = await proxy.$provideChatSessions(handle, token);
 			return sessions.map(session => ({
 				...session,
-				id: session.id,
+				uri: URI.revive(session.uri),
 				iconPath: session.iconPath ? this._reviveIconPath(session.iconPath) : undefined
 			}));
 		} catch (error) {
@@ -49,14 +49,14 @@ export class MainThreadChatSessions extends Disposable implements MainThreadChat
 		return [];
 	}
 
-	$unregisterChatSessionItemProvider(handle: number): void {
+	$unregisterChatSessionsProvider(handle: number): void {
 		this._registrations.deleteAndDispose(handle);
 	}
 
 
 	private _reviveIconPath(
 		iconPath: UriComponents | { light: UriComponents; dark: UriComponents } | { id: string; color?: { id: string } | undefined })
-		: IChatSessionItem['iconPath'] {
+		: IChatSessionContent['iconPath'] {
 		if (!iconPath) {
 			return undefined;
 		}

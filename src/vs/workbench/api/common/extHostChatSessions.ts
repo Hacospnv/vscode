@@ -3,22 +3,30 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type * as vscode from 'vscode';
 import { Disposable, DisposableStore } from '../../../base/common/lifecycle.js';
-import { MarshalledId } from '../../../base/common/marshallingIds.js';
+import { createDecorator } from '../../../platform/instantiation/common/instantiation.js';
+import { IExtHostRpcService } from './extHostRpcService.js';
+import { ExtHostChatSessionsShape, MainContext, MainThreadChatSessionsShape } from './extHost.protocol.js';
+import type * as vscode from 'vscode';
 import { ILogService } from '../../../platform/log/common/log.js';
 import { Proxied } from '../../services/extensions/common/proxyIdentifier.js';
-import { ExtHostChatSessionsShape, MainContext, MainThreadChatSessionsShape } from './extHost.protocol.js';
 import { ExtHostCommands } from './extHostCommands.js';
-import { IExtHostRpcService } from './extHostRpcService.js';
-import { IChatSessionItem } from '../../contrib/chat/common/chatSessionsService.js';
+import { MarshalledId } from '../../../base/common/marshallingIds.js';
+import { URI } from '../../../base/common/uri.js';
 
-export class ExtHostChatSessions extends Disposable implements ExtHostChatSessionsShape {
+export interface IExtHostChatSessions extends ExtHostChatSessionsShape {
+	registerChatSessionsProvider(provider: vscode.ChatSessionsProvider): vscode.Disposable;
+	$provideChatSessions(handle: number, token: vscode.CancellationToken): Promise<vscode.ChatSessionContent[]>;
+}
+export const IExtHostChatSessions = createDecorator<IExtHostChatSessions>('IExtHostChatSessions');
+
+export class ExtHostChatSessions extends Disposable implements IExtHostChatSessions {
+	declare _serviceBrand: undefined;
 
 	private readonly _proxy: Proxied<MainThreadChatSessionsShape>;
-	private readonly _statusProviders = new Map<number, { provider: vscode.ChatSessionItemProvider; disposable: DisposableStore }>();
+	private readonly _statusProviders = new Map<number, { provider: vscode.ChatSessionsProvider; disposable: DisposableStore }>();
 	private _nextHandle = 0;
-	private _sessionMap: Map<string, vscode.ChatSessionItem> = new Map();
+	private _sessionMap: Map<string, vscode.ChatSessionContent> = new Map();
 
 	constructor(
 		commands: ExtHostCommands,
@@ -31,12 +39,12 @@ export class ExtHostChatSessions extends Disposable implements ExtHostChatSessio
 		commands.registerArgumentProcessor({
 			processArgument: (arg) => {
 				if (arg && arg.$mid === MarshalledId.ChatSessionContext) {
-					const id = arg.id;
+					const id = this.uriToId(arg.uri);
 					const sessionContent = this._sessionMap.get(id);
 					if (sessionContent) {
 						return sessionContent;
 					} else {
-						this._logService.warn(`No chat session found for ID: ${id}`);
+						this._logService.warn(`No chat session found for URI: ${id}`);
 						return arg;
 					}
 				}
@@ -46,48 +54,49 @@ export class ExtHostChatSessions extends Disposable implements ExtHostChatSessio
 		});
 	}
 
-	registerChatSessionItemProvider(chatSessionType: string, provider: vscode.ChatSessionItemProvider): vscode.Disposable {
+	registerChatSessionsProvider(provider: vscode.ChatSessionsProvider): vscode.Disposable {
 		const handle = this._nextHandle++;
 		const disposables = new DisposableStore();
 
 		this._statusProviders.set(handle, { provider, disposable: disposables });
-		this._proxy.$registerChatSessionItemProvider(handle, chatSessionType);
+		this._proxy.$registerChatSessionsProvider(handle, provider.chatSessionType);
 
 		return {
 			dispose: () => {
 				this._statusProviders.delete(handle);
 				disposables.dispose();
-				this._proxy.$unregisterChatSessionItemProvider(handle);
+				provider.dispose();
+				this._proxy.$unregisterChatSessionsProvider(handle);
 			}
 		};
 	}
 
-	async $provideChatSessionItems(handle: number, token: vscode.CancellationToken): Promise<IChatSessionItem[]> {
+	async $provideChatSessions(handle: number, token: vscode.CancellationToken): Promise<vscode.ChatSessionContent[]> {
 		const entry = this._statusProviders.get(handle);
 		if (!entry) {
 			this._logService.error(`No provider registered for handle ${handle}`);
 			return [];
 		}
 
-		const sessions = await entry.provider.provideChatSessionItems(token);
-		if (!sessions) {
-			return [];
-		}
-
-		const response: IChatSessionItem[] = [];
+		const sessions = await entry.provider.provideChatSessions(token);
+		const response: vscode.ChatSessionContent[] = [];
 		for (const sessionContent of sessions) {
-			if (sessionContent.id) {
+			if (sessionContent.uri) {
 				this._sessionMap.set(
-					sessionContent.id,
+					this.uriToId(sessionContent.uri),
 					sessionContent
 				);
 				response.push({
-					id: sessionContent.id,
+					uri: sessionContent.uri,
 					label: sessionContent.label,
 					iconPath: sessionContent.iconPath
 				});
 			}
 		}
 		return response;
+	}
+
+	private uriToId(uri: URI): string {
+		return `${uri.scheme}+${uri.authority}+${uri.path}`;
 	}
 }
